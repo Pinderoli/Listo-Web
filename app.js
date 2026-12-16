@@ -153,7 +153,11 @@ function deleteItem(listId, sectionId, itemId) {
 
 // ---- Import / Export ----
 
-async function exportList(listId) {
+// mode "share" opens the native share sheet where supported (falling back to
+// a download); mode "download" always saves a real .listo.json file, which
+// can then be attached to WhatsApp/email/etc. as a file rather than pasted
+// text (sharing as text/plain often only offers "Copy" on iOS/macOS).
+async function exportList(listId, mode = "share") {
   const list = state.lists.find((l) => l.id === listId);
   if (!list) return;
   const payload = {
@@ -175,7 +179,7 @@ async function exportList(listId) {
   // On iOS/most mobile browsers this opens the native share sheet (AirDrop,
   // Messages, etc). Falls back to a direct download where file sharing
   // isn't supported (most desktop browsers).
-  if (navigator.canShare && navigator.canShare({ files: [shareFile] })) {
+  if (mode === "share" && navigator.canShare && navigator.canShare({ files: [shareFile] })) {
     try {
       await navigator.share({ files: [shareFile], title: list.name });
       return;
@@ -192,7 +196,9 @@ async function exportList(listId) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  // Revoke later: Safari can cancel the download if the URL is revoked
+  // synchronously right after click().
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function importFromFile(file) {
@@ -403,7 +409,8 @@ function renderListView() {
   const listMenu = buildDropdownMenu(
     "List options",
     [
-      { label: "Export", onClick: () => exportList(list.id) },
+      { label: "Share…", onClick: () => exportList(list.id, "share") },
+      { label: "Download file", onClick: () => exportList(list.id, "download") },
       { label: "Delete", danger: true, onClick: () => deleteList(list.id) },
     ],
     { openRight: true }
