@@ -624,20 +624,23 @@ function renderSection(list, section, opts = {}) {
     card.appendChild(renderItem(list, section, item));
   });
 
-  const addItemRow = document.createElement("div");
+  // A <form> (not a bare keydown listener) so the Android keyboard's
+  // action key submits it: with several inputs on the page and no form,
+  // Chrome on Android shows "Next" instead of Enter, which just moves focus
+  // and never fires an Enter keydown. Submit also covers desktop Enter.
+  const addItemRow = document.createElement("form");
   addItemRow.className = "inline-add";
   const input = document.createElement("input");
   input.placeholder = "Add item…";
+  input.enterKeyHint = "done";
   const submitItem = () => {
     if (!input.value.trim()) return;
     refocusSectionId = section.id;
     addItem(list.id, section.id, input.value);
   };
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      submitItem();
-    }
+  addItemRow.addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitItem();
   });
   const addBtn = makeButton("Add", "btn btn-primary btn-sm", submitItem);
   addItemRow.append(input, addBtn);
@@ -671,13 +674,15 @@ function renderItem(list, section, item) {
 }
 
 function renderAddSectionRow(list) {
-  const wrap = document.createElement("div");
+  // <form> for the same Android keyboard reason as the add-item row.
+  const wrap = document.createElement("form");
   wrap.className = "add-section" + (expandedAddSection.has(list.id) ? " expanded" : "");
   wrap.dataset.listId = list.id;
 
   const input = document.createElement("input");
   input.className = "add-section-input";
   input.placeholder = "Add section…";
+  input.enterKeyHint = "done";
 
   // addSection() re-renders synchronously, which tears down this very
   // input element while it's focused — removing a focused element from
@@ -692,11 +697,9 @@ function renderAddSectionRow(list) {
     addSection(list.id, input.value);
     suppressBlurCollapse = false;
   };
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      submitSection();
-    }
+  wrap.addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitSection();
   });
   // Folds back in on blur, with plain CSS transitions on this persistent
   // node (not a re-render) so it can animate smoothly either direction.
@@ -721,6 +724,7 @@ function renderAddSectionRow(list) {
 
 function makeButton(text, className, onClick) {
   const btn = document.createElement("button");
+  btn.type = "button"; // never an implicit submit button inside a <form>
   btn.className = className;
   btn.textContent = text;
   btn.addEventListener("click", onClick);

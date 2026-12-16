@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Listo</title>
   <meta name="description" content="Make, reset, and share repeatable checklists.">
-  <link rel="stylesheet" href="styles.css?v=21">
+  <link rel="stylesheet" href="styles.css?v=22">
 </head>
 <body>
   <div id="app">
@@ -39,7 +39,7 @@
     <div id="newListModalBackdrop" class="modal-backdrop"></div>
     <div id="newListModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="newListModalTitle">
       <h2 id="newListModalTitle" class="modal-title">New List</h2>
-      <input id="newListModalInput" class="modal-input" type="text" placeholder="e.g. Japan Trip" maxlength="80">
+      <input id="newListModalInput" class="modal-input" type="text" enterkeyhint="done" placeholder="e.g. Japan Trip" maxlength="80">
       <div class="modal-actions">
         <button id="newListModalCancel" class="btn btn-ghost">Cancel</button>
         <button id="newListModalCreate" class="btn btn-primary">Create</button>
@@ -47,6 +47,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=21" defer></script>
+  <script src="app.js?v=22" defer></script>
 </body>
 </html>
