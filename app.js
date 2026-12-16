@@ -865,6 +865,9 @@ document.addEventListener("click", (e) => {
 // clicks in the list header (rename/reset/export/etc.) are excluded so
 // list-level actions don't also collapse the view.
 document.addEventListener("click", (e) => {
+  // A click that re-rendered the view (e.g. deleting an item) has a target
+  // that's no longer in the DOM, so it'd look like an outside tap. Ignore it.
+  if (!e.target.isConnected) return;
   if (e.target.closest(".stacked-card")) return;
   if (e.target.closest(".list-header")) return;
   const list = getActiveList();
