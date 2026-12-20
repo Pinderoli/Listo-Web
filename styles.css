@@ -372,23 +372,7 @@ button, input {
     animation-delay: calc(var(--i, 0) * 45ms);
   }
 
-  @keyframes sectionPopIn {
-    from {
-      opacity: 0;
-      transform: translateY(22px) scale(0.78) rotate(var(--from-rot, 0deg));
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1) rotate(0deg);
-    }
-  }
-
-  .section-card.pop-in {
-    animation: sectionPopIn 320ms var(--ease) both;
-    transform-origin: center top;
-  }
-
-  /* Reverse of the pop-in above: plays on the one stacked card that was
+  /* Reverse of opening a section (see animateStackOpen in app.js): plays on the one stacked card that was
      just collapsed back into the deck, so it visibly shrinks/rotates
      down into place instead of the whole deck blinking away and fading
      back in. Siblings that were already showing get no animation at
