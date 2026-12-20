@@ -286,7 +286,6 @@ const expandedInStack = {};
 // deck" animations would replay on every unrelated re-render (e.g.
 // checking an item) instead of just the transition that triggered them.
 let animateDeckEntrance = false;
-let animateSectionCollapseId = null;
 let animateNewCardId = null;
 
 // Each section's stack tilt is a fixed random value in [-3, 3] degrees,
@@ -480,18 +479,19 @@ function expandStackedSection(listId, sectionId) {
   const before = prefersReducedMotion() ? null : captureSectionRects();
   expandedInStack[listId] = sectionId;
   render();
-  if (before) animateStackOpen(before, sectionId);
+  if (before) animateStackChange(before);
 }
 
-// ---- Stack open animation (FLIP) ----
-// Opening a section re-renders the whole stack, so every card is a new
-// DOM node. To make that read as one continuous motion, record where each
-// section's card was before the render, then animate each new card from
-// its old position to its new one. The opened card also grows from the
-// pill's height to its full height, which is what pushes the cards below
-// it down smoothly instead of them jumping.
-const STACK_OPEN_MS = 360;
-const STACK_OPEN_EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
+// ---- Stack open/close animation (FLIP) ----
+// Opening, closing or switching sections re-renders the whole stack, so
+// every card is a new DOM node. To make that read as one continuous
+// motion, record where each section's card was before the render, then
+// animate each new card from its old position to its new one. A section
+// that changed between pill and open card ("morphs") also animates its
+// height, which is what pushes the cards after it along smoothly instead
+// of them jumping.
+const STACK_ANIM_MS = 360;
+const STACK_ANIM_EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
 
 function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -504,87 +504,107 @@ function captureSectionRects() {
       rect: el.getBoundingClientRect(),
       rot: el.style.getPropertyValue("--rot") || "0deg",
       wasPill: el.classList.contains("stacked-card"),
+      // An open card's contents, kept so closing can fade them out inside
+      // the shrinking pill instead of them vanishing instantly.
+      ghost: el.classList.contains("section-card") ? el.cloneNode(true) : null,
     });
   });
   return rects;
 }
 
-function animateStackOpen(before, openedId) {
+function animateStackChange(before) {
   const els = [...listView.querySelectorAll("[data-section-id]")];
   // Measure everything at its final layout before any animation starts.
   const finals = new Map(els.map((el) => [el, el.getBoundingClientRect()]));
-  const opts = { duration: STACK_OPEN_MS, easing: STACK_OPEN_EASE };
+  const opts = { duration: STACK_ANIM_MS, easing: STACK_ANIM_EASE };
 
-  const opened = els.find(
-    (el) => el.dataset.sectionId === openedId && el.classList.contains("section-card")
-  );
-  const openedPrev = opened && before.get(openedId);
-  let growth = 0;
+  // While a morphing card animates its height, everything after it in the
+  // page starts offset by how much that card will grow (or shrink). Track
+  // the running total so each card's starting point is measured from the
+  // layout it actually starts in; layout shift + transform then add up to
+  // one smooth move from old position to new.
+  let shift = 0;
+  els.forEach((el) => {
+    const prev = before.get(el.dataset.sectionId);
+    const now = finals.get(el);
+    const isPill = el.classList.contains("stacked-card");
+    const rot = el.style.getPropertyValue("--rot") || "0deg";
+    if (!prev) return;
+    const startTop = now.top - shift;
+    const dy = prev.rect.top - startTop;
 
-  if (opened && openedPrev && openedPrev.wasPill) {
-    const now = finals.get(opened);
-    const fromH = openedPrev.rect.height;
-    growth = now.height - fromH;
-    const dy = openedPrev.rect.top - now.top;
-    // Stay above the neighboring pills while growing, as in the stack.
-    opened.style.overflow = "hidden";
-    opened.style.position = "relative";
-    opened.style.zIndex = "50";
-    const grow = opened.animate(
+    if (prev.wasPill === isPill) {
+      if (Math.abs(dy) >= 0.5) {
+        el.animate(
+          [{ transform: `translateY(${dy}px) rotate(${rot})` }, { transform: `translateY(0) rotate(${rot})` }],
+          opts
+        );
+      }
+      return;
+    }
+
+    const fromH = prev.rect.height;
+    shift += now.height - fromH;
+    el.classList.add("morphing");
+    const anim = el.animate(
       [
-        { height: `${fromH}px`, transform: `translateY(${dy}px) rotate(${openedPrev.rot})` },
-        { height: `${now.height}px`, transform: "translateY(0) rotate(0deg)" },
+        { height: `${fromH}px`, transform: `translateY(${dy}px) rotate(${prev.rot})` },
+        { height: `${now.height}px`, transform: `translateY(0) rotate(${rot})` },
       ],
       opts
     );
-    const cleanup = () => {
-      opened.style.overflow = "";
-      opened.style.position = "";
-      opened.style.zIndex = "";
-    };
-    grow.onfinish = cleanup;
-    grow.oncancel = cleanup;
-    // The header lines up with the pill's title; everything under it
-    // fades in once the card has started to open.
-    [...opened.children].slice(1).forEach((child) =>
-      child.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], opts)
-    );
-  }
-
-  els.forEach((el) => {
-    if (el === opened) return;
-    const prev = before.get(el.dataset.sectionId);
-    if (!prev) return;
-    let top = finals.get(el).top;
-    // Cards after the opened one start out higher than their final spot,
-    // because the opened card begins at pill height and grows. Offset
-    // from that starting layout so layout shift + transform add up to a
-    // single smooth move from old position to new.
-    if (growth && opened.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) {
-      top -= growth;
+    let ghost = null;
+    if (isPill && prev.ghost) {
+      ghost = prev.ghost;
+      ghost.classList.add("morph-ghost");
+      ghost.removeAttribute("data-section-id");
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.inert = true;
+      el.appendChild(ghost);
+      ghost.animate([{ opacity: 1 }, { opacity: 0, offset: 0.6 }, { opacity: 0 }], opts);
     }
-    const dy = prev.rect.top - top;
-    if (Math.abs(dy) < 0.5) return;
-    const rot = el.style.getPropertyValue("--rot") || "0deg";
-    el.animate(
-      [{ transform: `translateY(${dy}px) rotate(${rot})` }, { transform: `translateY(0) rotate(${rot})` }],
-      opts
-    );
+    const cleanup = () => {
+      el.classList.remove("morphing");
+      ghost?.remove();
+    };
+    anim.onfinish = cleanup;
+    anim.oncancel = cleanup;
+
+    if (!isPill) {
+      // Opening: the header lines up with the pill's title; everything
+      // under it fades in once the card has started to open.
+      [...el.children].slice(1).forEach((child) =>
+        child.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], opts)
+      );
+    } else {
+      // Closing: the progress count only exists on the pill.
+      el.querySelector(".stacked-card-progress")?.animate(
+        [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }],
+        opts
+      );
+    }
   });
+
+  // The "Add Section" row only shows outside the open view; ease it in.
+  const addRow = listView.querySelector(".add-section");
+  if (addRow && shift < 0) {
+    addRow.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], opts);
+  }
 }
 
 function collapseStack(listId) {
-  animateSectionCollapseId = expandedInStack[listId];
+  const before = prefersReducedMotion() ? null : captureSectionRects();
   expandedInStack[listId] = null;
   render();
+  if (before) animateStackChange(before);
 }
 
 // Builds one condensed "stacked-card" pill. Shared by the full deck and
 // the above/below mini-decks either side of an expanded section.
-function makeStackedCard(list, section, { rotateDeg, zIndex, hasMarginTop, animate, delayIndex, slideIn, collapseFrom }) {
+function makeStackedCard(list, section, { rotateDeg, zIndex, hasMarginTop, animate, delayIndex, slideIn }) {
   const card = document.createElement("div");
   card.className =
-    "stacked-card" + (animate ? " deck-in" : slideIn ? " slide-in" : collapseFrom ? " collapse-in" : "");
+    "stacked-card" + (animate ? " deck-in" : slideIn ? " slide-in" : "");
   if (hasMarginTop) card.style.marginTop = "-10px";
   card.style.setProperty("--rot", `${rotateDeg.toFixed(2)}deg`);
   card.style.setProperty("--i", String(delayIndex));
@@ -612,8 +632,6 @@ function renderStackedDeck(list) {
   animateDeckEntrance = false;
   const newCardId = animateNewCardId;
   animateNewCardId = null;
-  const collapseId = animateSectionCollapseId;
-  animateSectionCollapseId = null;
 
   list.sections.forEach((section, index) => {
     deck.appendChild(
@@ -624,7 +642,6 @@ function renderStackedDeck(list) {
         animate: shouldAnimate,
         delayIndex: index,
         slideIn: section.id === newCardId,
-        collapseFrom: section.id === collapseId,
       })
     );
   });

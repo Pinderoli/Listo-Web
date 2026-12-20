@@ -313,6 +313,9 @@ button, input {
 
 .list-view {
   min-height: 200px;
+  /* Chrome's scroll anchoring nudges the page while stack cards animate
+     their height, throwing them off their start positions. */
+  overflow-anchor: none;
 }
 
 .split-stack {
@@ -332,6 +335,50 @@ button, input {
 
 .split-stack .section-deck {
   margin-bottom: 0;
+}
+
+/* The open card's own bottom margin plus the flex gap plus the deck's
+   tilt clearance left a big hole under it; trim to roughly match the
+   gap above the card. */
+.split-stack > .section-card {
+  margin-bottom: 0;
+}
+
+.split-stack > .section-card + .section-deck {
+  padding-top: 6px;
+}
+
+/* A card changing between pill and open card during the stack animation
+   (see animateStackChange in app.js): clip its contents to the animated
+   height, keep the title at the top rather than vertically centered,
+   and keep an opening card above its neighbors like the deck does. */
+.morphing {
+  overflow: hidden;
+}
+
+.stacked-card.morphing {
+  align-items: flex-start;
+}
+
+/* Copy of a just-closed card's contents, faded out inside its shrinking
+   pill. Its header is hidden since the pill shows its own title. */
+.section-card.morph-ghost {
+  position: absolute;
+  inset: -1px -1px auto -1px; /* sit over the pill's 1px border, like the card did */
+  margin: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.morph-ghost > :first-child {
+  visibility: hidden;
+}
+
+.section-card.morphing {
+  position: relative;
+  z-index: 50;
 }
 
 .stacked-card {
@@ -370,26 +417,6 @@ button, input {
   .stacked-card.deck-in {
     animation: deckCardIn 260ms var(--ease) both;
     animation-delay: calc(var(--i, 0) * 45ms);
-  }
-
-  /* Reverse of opening a section (see animateStackOpen in app.js): plays on the one stacked card that was
-     just collapsed back into the deck, so it visibly shrinks/rotates
-     down into place instead of the whole deck blinking away and fading
-     back in. Siblings that were already showing get no animation at
-     all, since they never actually left. */
-  @keyframes cardCondenseIn {
-    from {
-      opacity: 1;
-      transform: translateY(-16px) scale(1.12) rotate(0deg);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1) rotate(var(--rot, 0deg));
-    }
-  }
-
-  .stacked-card.collapse-in {
-    animation: cardCondenseIn 280ms var(--ease) both;
   }
 
   /* A newly added section is always appended last, which already puts
