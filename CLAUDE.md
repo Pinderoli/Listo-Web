@@ -19,7 +19,7 @@ do over and over).
 ## Status
 
 Working v1: create/rename/delete lists, add/rename/delete sections and
-items, check/uncheck, reset, export/import via JSON file. Persisted to
+items (items renamed via a ✎ button, since tapping the label toggles it), check/uncheck, reset, export/import via JSON file. Persisted to
 `localStorage` only (per-browser, not synced across devices).
 
 ## Stack

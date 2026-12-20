@@ -114,6 +114,16 @@ function deleteSection(listId, sectionId) {
   render();
 }
 
+function renameItem(listId, sectionId, itemId, text) {
+  const list = state.lists.find((l) => l.id === listId);
+  const section = list?.sections.find((s) => s.id === sectionId);
+  const item = section?.items.find((i) => i.id === itemId);
+  if (!item) return;
+  item.text = text.trim() || item.text;
+  save();
+  render();
+}
+
 function renameSection(listId, sectionId, name) {
   const list = state.lists.find((l) => l.id === listId);
   const section = list?.sections.find((s) => s.id === sectionId);
@@ -663,14 +673,63 @@ function renderItem(list, section, item) {
   label.textContent = item.text;
   label.addEventListener("click", () => toggleItem(list.id, section.id, item.id));
 
+  // Tapping the label toggles the item, so renaming gets its own button,
+  // which swaps the label for an inline input in place (no re-render
+  // until the edit is committed).
+  const edit = document.createElement("button");
+  edit.type = "button";
+  edit.className = "item-action item-edit";
+  edit.textContent = "✎";
+  edit.setAttribute("aria-label", "Edit item");
+  edit.addEventListener("click", () => startItemEdit(list, section, item, row, label));
+
   const del = document.createElement("button");
-  del.className = "item-delete";
+  del.type = "button";
+  del.className = "item-action item-delete";
   del.textContent = "×";
   del.setAttribute("aria-label", "Delete item");
   del.addEventListener("click", () => deleteItem(list.id, section.id, item.id));
 
-  row.append(checkbox, label, del);
+  row.append(checkbox, label, edit, del);
   return row;
+}
+
+function startItemEdit(list, section, item, row, label) {
+  // A <form> so the Android keyboard's action key submits (see renderSection).
+  const form = document.createElement("form");
+  form.className = "item-edit-form";
+  const input = document.createElement("input");
+  input.className = "item-edit-input";
+  input.value = item.text;
+  input.enterKeyHint = "done";
+  input.setAttribute("aria-label", "Item name");
+  form.appendChild(input);
+
+  // Enter re-renders (removing the focused input, which fires blur), so
+  // guard against committing twice.
+  let done = false;
+  const finish = (save) => {
+    if (done) return;
+    done = true;
+    if (save && input.value.trim() && input.value !== item.text) {
+      renameItem(list.id, section.id, item.id, input.value);
+    } else {
+      render();
+    }
+  };
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    finish(true);
+  });
+  input.addEventListener("blur", () => finish(true));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") finish(false);
+  });
+
+  row.classList.add("editing");
+  label.replaceWith(form);
+  input.focus();
+  input.select();
 }
 
 function renderAddSectionRow(list) {
